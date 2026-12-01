@@ -1,0 +1,22 @@
+{% macro empty_state(message='Nenhum registro encontrado.') -%}
+<p class="card muted" role="status">{{ message }}</p>
+{%- endmacro %}
+
+{% macro loading_state(message='Carregando dados...') -%}
+<p class="card muted" aria-live="polite" aria-busy="true">{{ message }}</p>
+{%- endmacro %}
+
+{% macro error_state(message='Ocorreu um erro ao carregar esta seção.') -%}
+<p class="card error" role="alert">{{ message }}</p>
+{%- endmacro %}
+
+{% macro denied_state(message='Seu perfil não possui permissão para acessar este módulo.') -%}
+<section class="card stack" role="alert"><h2>Sem permissão</h2><p class="muted">{{ message }}</p></section>
+{%- endmacro %}
+
+{% macro filter_bar(query='', placeholder='Buscar...', action='') -%}
+<form class="card row" method="get" action="{{ action }}">
+  <label style="flex:1"><span>Filtro</span><input name="q" value="{{ query }}" placeholder="{{ placeholder }}" maxlength="120"></label>
+  <button type="submit">Filtrar</button>
+</form>
+{%- endmacro %}

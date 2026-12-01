@@ -1,10 +1,22 @@
 CREATE SCHEMA IF NOT EXISTS levelup_v2;
-CREATE TABLE IF NOT EXISTS levelup_v2.accounts (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL CHECK (length(name) BETWEEN 1 AND 120));
-CREATE TABLE IF NOT EXISTS levelup_v2.users (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL UNIQUE, password_hash text NOT NULL);
-CREATE TABLE IF NOT EXISTS levelup_v2.memberships (tenant_id bigint REFERENCES levelup_v2.accounts(id), user_id bigint REFERENCES levelup_v2.users(id), role text NOT NULL CHECK (role IN ('admin','manager','seller','agent')), PRIMARY KEY (tenant_id,user_id));
-CREATE TABLE IF NOT EXISTS levelup_v2.companies (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id bigint NOT NULL REFERENCES levelup_v2.accounts(id), name text NOT NULL CHECK (length(name) BETWEEN 1 AND 120), sector text NOT NULL DEFAULT '', UNIQUE (tenant_id,id));
-CREATE TABLE IF NOT EXISTS levelup_v2.contacts (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id bigint NOT NULL, company_id bigint NOT NULL, name text NOT NULL CHECK (length(name) BETWEEN 1 AND 120), email text NOT NULL DEFAULT '', title text NOT NULL DEFAULT '', FOREIGN KEY (tenant_id,company_id) REFERENCES levelup_v2.companies(tenant_id,id));
-CREATE UNIQUE INDEX IF NOT EXISTS levelup_v2_contact_email ON levelup_v2.contacts(tenant_id,company_id,lower(email)) WHERE email <> '';
-CREATE INDEX IF NOT EXISTS levelup_v2_company_lookup ON levelup_v2.companies(tenant_id,name,id);
-CREATE INDEX IF NOT EXISTS levelup_v2_contact_lookup ON levelup_v2.contacts(tenant_id,company_id,id);
-CREATE TABLE IF NOT EXISTS levelup_v2.audit (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id bigint NOT NULL, actor_id bigint NOT NULL, operation text NOT NULL, object_id bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), FOREIGN KEY (tenant_id,actor_id) REFERENCES levelup_v2.memberships(tenant_id,user_id));
+
+CREATE TABLE IF NOT EXISTS levelup_v2.global_records (
+    bucket text NOT NULL,
+    id text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (bucket, id)
+);
+
+CREATE TABLE IF NOT EXISTS levelup_v2.module_records (
+    tenant_id text NOT NULL,
+    module text NOT NULL,
+    entity text NOT NULL,
+    id text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, module, entity, id)
+);
+
+CREATE INDEX IF NOT EXISTS levelup_v2_module_lookup
+    ON levelup_v2.module_records (tenant_id, module, entity, updated_at DESC);
