@@ -1,0 +1,145 @@
+{% extends 'shell.html' %}
+{% block content %}
+<header class="hero">
+  <p class="eyebrow">§5.1 · CRM B2B</p>
+  <h1>Empresas e contatos</h1>
+  <p>Empresas como entidade central, contatos vinculados, campos personalizados, listas inteligentes, deduplicação e consentimento LGPD.</p>
+  <div class="row">
+    <a href="{{ url_for('crm.export_csv') }}">Exportar contatos (CSV)</a>
+  </div>
+</header>
+
+<form class="card row" method="get">
+  <label style="flex:1">Busca<input name="q" value="{{ query }}" placeholder="Empresa, contato, e-mail ou telefone"></label>
+  <label>Tag<input name="tag" value="{{ tag }}" placeholder="Ex.: fintech"></label>
+  <button type="submit">Filtrar</button>
+</form>
+
+{% if smart_lists %}
+<section class="card row" aria-label="Listas inteligentes">
+  <strong>Listas inteligentes:</strong>
+  {% for sl in smart_lists %}
+  <a class="pill" href="{{ url_for('crm.index', q=sl.query_filter, tag=sl.tag_filter) }}">{{ sl.name }}</a>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="two">
+  <section class="card table-scroll">
+    <table>
+      <caption>Empresas ({{ companies|length }})</caption>
+      <thead><tr><th>Empresa</th><th>Setor</th><th>Tags</th><th>Responsável</th></tr></thead>
+      <tbody>
+        {% for c in companies %}
+        <tr><td><strong>{{ c.name }}</strong>{% if c.cnpj %}<div class="muted">{{ c.cnpj }}</div>{% endif %}</td><td>{{ c.sector or '—' }}</td><td>{% for t in c.tags %}<span class="pill">{{ t }}</span> {% else %}—{% endfor %}</td><td>{{ c.owner or '—' }}</td></tr>
+        {% else %}
+        <tr><td colspan="4">Nenhuma empresa encontrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card table-scroll">
+    <table>
+      <caption>Contatos vinculados ({{ contacts|length }})</caption>
+      <thead><tr><th>Nome / Cargo</th><th>Contato</th><th>LGPD</th></tr></thead>
+      <tbody>
+        {% for p in contacts %}
+        <tr><td><strong>{{ p.name }}</strong><div class="muted">{{ p.role_title or 'Sem cargo' }}</div></td><td>{{ p.email or '—' }}<div>{{ p.phone or '—' }}</div></td><td>Opt-in: {{ p.opt_in_channels|join(', ') or 'nenhum' }}<div class="muted">DND: {{ p.dnd_channels|join(', ') or 'não' }}</div></td></tr>
+        {% else %}
+        <tr><td colspan="3">Nenhum contato vinculado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+{% if editable %}
+<div class="grid">
+  <form class="card stack" method="post" action="{{ url_for('crm.create_company') }}">
+    {{ ui.csrf_input() }}<h3>Nova empresa</h3>
+    <label>Nome<input name="name" required maxlength="120"></label>
+    <label>Setor<input name="sector" maxlength="120" placeholder="Tecnologia, RH, Financeiro..."></label>
+    <label>CNPJ<input name="cnpj" maxlength="24"></label>
+    <label>Site<input name="website" maxlength="200"></label>
+    <label>Responsável<input name="owner" maxlength="120"></label>
+    <label>Tags (vírgula)<input name="tags" maxlength="120"></label>
+    <button type="submit">Cadastrar empresa</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.create_contact') }}">
+    {{ ui.csrf_input() }}<h3>Novo contato</h3>
+    <label>Empresa<select name="company_id" required><option value="">Selecione</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <label>Nome<input name="name" required maxlength="120"></label>
+    <label>E-mail<input name="email" type="email" maxlength="254"></label>
+    <label>Telefone (+55...)<input name="phone" maxlength="16" placeholder="+5511999990000"></label>
+    <label>Cargo<input name="role_title" maxlength="120"></label>
+    <label class="inline"><input type="checkbox" name="opt_in_whatsapp" value="1">Opt-in WhatsApp</label>
+    <label>Evidência LGPD<input name="consent_evidence" maxlength="240" placeholder="Formulário / Contrato"></label>
+    <button type="submit"{% if not companies %} disabled{% endif %}>Cadastrar contato</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.consent') }}">
+    {{ ui.csrf_input() }}<h3>Preferências LGPD / DND</h3>
+    <label>Contato<select name="contact_id" required><option value="">Selecione</option>{% for p in contacts %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>
+    <label>Canal<select name="channel"><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option><option value="sms">SMS</option><option value="voice">Ligações</option></select></label>
+    <label class="inline"><input type="checkbox" name="opt_in" value="1" checked>Opt-in ativo</label>
+    <label class="inline"><input type="checkbox" name="dnd" value="1">Ativar DND (Não perturbe)</label>
+    <label>Evidência<input name="evidence" required maxlength="240"></label>
+    <button type="submit"{% if not contacts %} disabled{% endif %}>Salvar consentimento</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.merge') }}">
+    {{ ui.csrf_input() }}<h3>Mesclar duplicados</h3>
+    <label>Origem (será mesclada)<select name="source_id" required>{% for p in contacts %}<option value="{{ p.id }}">{{ p.name }} ({{ p.email or p.phone }})</option>{% endfor %}</select></label>
+    <label>Destino (permanece)<select name="target_id" required>{% for p in contacts %}<option value="{{ p.id }}">{{ p.name }} ({{ p.email or p.phone }})</option>{% endfor %}</select></label>
+    <button type="submit"{% if contacts|length < 2 %} disabled{% endif %}>Mesclar contatos</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.import_csv') }}">
+    {{ ui.csrf_input() }}<h3>Importar CSV</h3>
+    <label>Empresa destino<select name="company_id" required>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <label>CSV (nome,email,telefone,cargo)<textarea name="csv_text" rows="4" placeholder="nome,email,telefone,cargo&#10;Ana Silva,ana@empresa.com,+5511988887777,Diretora" required></textarea></label>
+    <button type="submit"{% if not companies %} disabled{% endif %}>Importar contatos</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.add_timeline') }}">
+    {{ ui.csrf_input() }}<h3>Nota / Tarefa / Anexo na timeline</h3>
+    <label>Empresa<select name="company_id" required>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <label>Contato (opcional)<select name="contact_id"><option value="">Nenhum</option>{% for p in contacts %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>
+    <label>Tipo<select name="kind"><option value="nota">Nota</option><option value="tarefa">Tarefa</option><option value="anexo">Anexo</option></select></label>
+    <label>Resumo<textarea name="summary" rows="2" required></textarea></label>
+    <label>Nome do anexo<input name="attachment_name" placeholder="proposta.pdf"></label>
+    <button type="submit"{% if not companies %} disabled{% endif %}>Registrar</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.custom_field') }}">
+    {{ ui.csrf_input() }}<h3>Campo personalizado</h3>
+    <label>Chave<input name="key" required placeholder="porte_empresa"></label>
+    <label>Rótulo<input name="label" required placeholder="Porte da empresa"></label>
+    <label>Tipo<select name="field_type"><option value="text">Texto</option><option value="number">Número</option><option value="date">Data</option><option value="select">Lista</option><option value="multiselect">Múltipla escolha</option><option value="currency">Moeda</option><option value="file">Arquivo</option></select></label>
+    <label>Opções (vírgula)<input name="options"></label>
+    <button type="submit">Salvar campo</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('crm.smart_list') }}">
+    {{ ui.csrf_input() }}<h3>Nova lista inteligente</h3>
+    <label>Nome da lista<input name="name" required></label>
+    <label>Filtro de busca<input name="query_filter"></label>
+    <label>Tag<input name="tag_filter"></label>
+    <button type="submit">Salvar lista</button>
+  </form>
+</div>
+{% endif %}
+
+<section class="card stack">
+  <h2>Linha do tempo unificada</h2>
+  <ul class="rows">
+    {% for ev in timeline %}
+    <li><strong>{{ ev.kind }}</strong> · {{ ev.summary }} {% if ev.attachment_name %}<span class="pill">{{ ev.attachment_name }}</span>{% endif %}<div class="muted">{{ ev.actor_email }} · {{ ev.at }}</div></li>
+    {% else %}
+    <li class="muted">Sem eventos na linha do tempo.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
