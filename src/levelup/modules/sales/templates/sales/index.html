@@ -1,0 +1,88 @@
+{% extends 'shell.html' %}
+{% block content %}
+<header class="hero">
+  <p class="eyebrow">§5.2 · Oportunidades e Pipelines</p>
+  <h1>{{ active_pl.name }}</h1>
+  <p>Múltiplos pipelines, Kanban com arrastar e soltar, visão em lista, múltiplos decisores, atribuição automática e previsão de receita.</p>
+  <div class="row">
+    <a href="{{ url_for('sales.index', pipeline_id=active_pl.id, view='kanban') }}">Kanban</a> ·
+    <a href="{{ url_for('sales.index', pipeline_id=active_pl.id, view='list') }}">Lista</a>
+  </div>
+</header>
+
+<div class="grid">
+  {{ ui.stat_card('Carteira aberta', metrics.opened) }}
+  {{ ui.stat_card('Previsão ponderada', metrics.forecast) }}
+  {{ ui.stat_card('Vendas ganhas', metrics.won) }}
+  {{ ui.stat_card('Taxa de conversão', metrics.conversion_pct|string + '%') }}
+</div>
+
+<form class="card row" method="get">
+  <label>Pipeline<select name="pipeline_id">{% for p in pipelines %}<option value="{{ p.id }}"{% if p.id == active_pl.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+  <input type="hidden" name="view" value="{{ view_mode }}">
+  <button type="submit">Alternar pipeline</button>
+</form>
+
+{% if view_mode == 'kanban' %}
+<div class="board" role="region" aria-label="Quadro Kanban">
+  {% for st in active_pl.stages %}
+  <section class="lane" data-stage-id="{{ st.id }}">
+    <div class="between"><h3>{{ st.name }}</h3><span class="pill">{{ board[st.id]|length }}</span></div>
+    <small>{{ st.probability }}% · {{ st.status }}</small>
+    {% for d in board[st.id] %}
+    <article class="card stack deal-card" draggable="true" data-deal-id="{{ d.id }}">
+      <strong>{{ d.title }}</strong>
+      <div class="muted">{{ d.company_name }} · {{ d.owner }}</div>
+      <strong>{{ d.amount_formatted }}</strong>
+      <div class="muted">Origem: {{ d.source }} · Decisores: {{ d.decision_makers|length }}</div>
+      {% if d.loss_reason %}<div class="pill pill-err">Motivo: {{ d.loss_reason }}</div>{% endif %}
+      {% if editable %}
+      <form method="post" class="stack" data-deal-move-form="{{ d.id }}" action="{{ url_for('sales.move_deal', deal_id=d.id) }}">
+        {{ ui.csrf_input() }}<input type="hidden" name="pipeline_id" value="{{ active_pl.id }}">
+        <select name="stage_id">{% for s in active_pl.stages %}<option value="{{ s.id }}"{% if s.id == d.stage_id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <input name="loss_reason" placeholder="Motivo (se perdida/abandonada)" maxlength="300">
+        <button type="submit">Mover etapa</button>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}<p class="muted">Sem negócios.</p>{% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card table-scroll">
+  <table>
+    <caption>Oportunidades em lista</caption>
+    <thead><tr><th>Título</th><th>Empresa</th><th>Valor</th><th>Etapa / Status</th><th>Responsável</th></tr></thead>
+    <tbody>
+      {% for d in deals %}
+      <tr><td><strong>{{ d.title }}</strong></td><td>{{ d.company_name }}</td><td>{{ d.amount_formatted }}</td><td>{{ d.stage_id }} ({{ d.status }})</td><td>{{ d.owner }}</td></tr>
+      {% else %}<tr><td colspan="5">Sem oportunidades.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if editable %}
+<div class="grid">
+  <form class="card stack" method="post" action="{{ url_for('sales.create_deal') }}">
+    {{ ui.csrf_input() }}<h3>Nova oportunidade</h3>
+    <input type="hidden" name="pipeline_id" value="{{ active_pl.id }}">
+    <label>Empresa<select name="company_id" required><option value="">Selecione</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <label>Decisores (múltipla seleção)<select name="decision_makers" multiple size="3">{% for ct in contacts %}<option value="{{ ct.id }}">{{ ct.name }}</option>{% endfor %}</select></label>
+    <label>Título<input name="title" required maxlength="120"></label>
+    <label>Valor (R$)<input name="amount" required placeholder="5000,00"></label>
+    <label>Origem<input name="source" placeholder="Inbound, Outbound, Indicação"></label>
+    <button type="submit"{% if not companies %} disabled{% endif %}>Criar oportunidade</button>
+  </form>
+
+  <form class="card stack" method="post" action="{{ url_for('sales.create_pipeline') }}">
+    {{ ui.csrf_input() }}<h3>Novo pipeline</h3>
+    <label>Nome<input name="name" required placeholder="Consultoria Financeira"></label>
+    <label>Etapas abertas (vírgula)<input name="stages_csv" required value="Lead, Diagnóstico, Proposta, Negociação"></label>
+    <label>Vendedores para Round Robin (vírgula)<input name="assignees_csv" placeholder="ana@grupolu.com, bruno@grupolu.com"></label>
+    <button type="submit">Criar pipeline</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
