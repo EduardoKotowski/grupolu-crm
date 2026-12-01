@@ -1,0 +1,13 @@
+{% extends 'shell.html' %}
+{% block content %}
+<form class="card login-card stack" method="post" action="{{ url_for('login') }}">
+  {{ ui.brand('Grupo Level Up', 'PLATAFORMA B2B', 'LU') }}
+  <h1>{{ tr('auth.title') }}</h1>
+  <p class="muted">CRM, automação omnichannel, agenda e faturamento em um único painel.</p>
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+  <label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+  <label>Código 2FA (se habilitado)<input name="otp_code" inputmode="numeric" maxlength="12" placeholder="Opcional"></label>
+  <button type="submit">{{ tr('auth.login') }}</button>
+</form>
+{% endblock %}
