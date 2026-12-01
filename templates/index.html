@@ -1,0 +1,42 @@
+{% macro csrf_input() %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
+{% macro company_select() %}<label>Empresa<select name="company" required><option value="">Selecione</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>{% endmacro %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM Level Up</title>
+<style>
+:root{--ink:#182339;--muted:#526176;--line:#dce3ef;--accent:#244db4}*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:var(--ink);font:15px system-ui,sans-serif}header{background:#142541;color:white;padding:1rem max(1rem,calc((100vw - 1280px)/2));display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header a{color:white}header form{margin-left:auto}main{max-width:1280px;margin:auto;padding:1rem 1rem 3rem}section{margin:1.6rem 0}h1,h2,h3,h4,p{margin:.3rem 0 .7rem}summary{cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:.8rem}.board{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:.7rem;overflow:auto;padding-bottom:.6rem}.lane{background:#e9eef7;border-radius:10px;padding:.65rem}.card{background:white;border:1px solid var(--line);border-radius:10px;padding:1rem;overflow-wrap:anywhere}.lane .card{padding:.65rem;margin:.5rem 0}.metric{font-size:1.5rem;font-weight:700}.stack{display:grid;gap:.55rem;align-content:start}.muted{color:var(--muted)}.login{max-width:430px;margin:8vh auto}input,select,textarea,button{min-width:0;font:inherit;border:1px solid #acb9cf;border-radius:6px;padding:.42rem .55rem}label{display:grid;gap:.25rem}button{background:var(--accent);color:white;border-color:var(--accent);cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.records{padding-left:1.25rem}.records li{margin:.4rem 0}.gap{margin-top:.8rem}
+</style>
+</head>
+<body>
+<header><strong>CRM Level Up</strong>{% if member %}<span>{{ member.tenant }}</span><a href="#pipeline">Pipeline</a><a href="#cadastros">Cadastros</a><a href="#atividades">Atividades</a><form method="post" action="{{ url_for('logout') }}">{{ csrf_input() }}<button>Sair</button></form>{% endif %}</header>
+<main>
+{% if not member %}
+<form method="post" class="card login stack">{{ csrf_input() }}
+<h1>Acesse sua subconta</h1><p class="muted">Ambiente de homologação</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<label>E-mail<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
+<label>Senha<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label>
+<button>Entrar</button></form>
+{% else %}
+<h1>Operação comercial</h1>
+<div class="grid"><div class="card">Carteira aberta<div class="metric">{{ opened|brl }}</div></div><div class="card">Vendas ganhas<div class="metric">{{ won|brl }}</div></div><div class="card">Carteira aberta por origem<ul class="records">{% for name, amount in sources %}<li>{{ name }}: {{ amount|brl }}</li>{% else %}<li>Sem oportunidades abertas.</li>{% endfor %}</ul></div></div>
+<section id="pipeline"><h2>Pipeline</h2><div class="board" aria-label="Quadro de oportunidades" tabindex="0">
+{% for key,label in stages.items() %}<div class="lane"><h3>{{ label }} ({{ board[key]|length }})</h3>
+{% for deal in board[key] %}<article class="card"><h4>{{ deal.title }}</h4><p>{{ deal.company }} · {{ deal.amount|brl }}</p>
+<form class="stack" method="post" action="{{ url_for('write', action='stage') }}">{{ csrf_input() }}<input type="hidden" name="deal" value="{{ deal.id }}"><label>Mover para<select name="stage">{% for value,name in stages.items() %}<option value="{{ value }}"{% if value == key %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label><button>Salvar etapa</button></form></article>
+{% else %}<p class="muted">Sem oportunidades.</p>{% endfor %}</div>{% endfor %}</div></section>
+<section id="cadastros"><h2>Cadastros</h2><div class="grid">
+<form class="card stack" method="post" action="{{ url_for('write', action='company') }}">{{ csrf_input() }}<h3>Nova empresa</h3><label>Nome<input name="name" required maxlength="120"></label><label>Setor<input name="sector" maxlength="120"></label><button>Cadastrar empresa</button></form>
+<form class="card stack" method="post" action="{{ url_for('write', action='contact') }}">{{ csrf_input() }}<h3>Novo contato</h3>{{ company_select() }}<label>Nome<input name="name" required maxlength="120"></label><label>E-mail<input type="email" name="email" maxlength="254"></label><label>Cargo<input name="job_title" maxlength="120"></label><button{% if not companies %} disabled{% endif %}>Cadastrar contato</button></form>
+<form class="card stack" method="post" action="{{ url_for('write', action='deal') }}">{{ csrf_input() }}<h3>Nova oportunidade</h3>{{ company_select() }}<label>Título<input name="title" required maxlength="120"></label><label>Valor em reais<input name="amount" inputmode="decimal" required maxlength="16"></label><label>Origem<input name="source" maxlength="80" placeholder="Ex.: Indicação"></label><button{% if not companies %} disabled{% endif %}>Criar oportunidade</button></form>
+</div><div class="grid gap"><div class="card"><h3>Empresas</h3><ul class="records">{% for c in companies %}<li>{{ c.name }}{% if c.sector %} · {{ c.sector }}{% endif %}</li>{% else %}<li>Nenhuma empresa cadastrada.</li>{% endfor %}</ul></div><div class="card"><h3>Contatos</h3><ul class="records">{% for c in contacts %}<li>{{ c.name }} · {{ c.company }}{% if c.job_title %} · {{ c.job_title }}{% endif %}{% if c.email %} · {{ c.email }}{% endif %}</li>{% else %}<li>Nenhum contato cadastrado.</li>{% endfor %}</ul></div></div></section>
+<section id="atividades"><h2>Atividades e agenda interna</h2><div class="grid">
+<form class="card stack" method="post" action="{{ url_for('write', action='activity') }}">{{ csrf_input() }}<h3>Registrar atividade</h3><label>Oportunidade<select name="deal" required><option value="">Selecione</option>{% for d in deals %}<option value="{{ d.id }}">{{ d.title }} · {{ d.company }}</option>{% endfor %}</select></label><label>Tipo<select name="kind">{% for k,v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label><label>Canal (só para interação)<select name="channel">{% for k,v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label><label>Título<input name="title" required maxlength="120"></label><label>Data e hora (Brasília)<input name="scheduled_at" type="datetime-local"></label><label>Detalhes<textarea name="detail" rows="3" maxlength="2500"></textarea></label><button{% if not deals %} disabled{% endif %}>Registrar</button></form>
+<div class="card"><h3>Últimas 50 atividades</h3>{% for a in activities %}<article><hr><strong>{{ a.title }}</strong><p class="muted">{{ kinds[a.kind] }} · {{ a.deal }}{% if a.schedule %} · {{ a.schedule }}{% endif %}</p>{% if a.detail %}<p>{{ a.detail }}</p>{% endif %}{% if a.done %}<p>Concluída</p>{% elif a.kind in ('task','meeting') %}<form method="post" action="{{ url_for('write', action='done') }}">{{ csrf_input() }}<input type="hidden" name="activity" value="{{ a.id }}"><button>Concluir</button></form>{% endif %}</article>{% else %}<p>Sem atividades registradas.</p>{% endfor %}</div>
+</div></section>
+<details class="card"><summary>Auditoria recente</summary><ul class="records">{% for row in logs %}<li>{{ row.event }} · registro #{{ row.object_id }}</li>{% else %}<li>Sem alterações registradas.</li>{% endfor %}</ul></details>
+{% endif %}
+</main></body></html>
